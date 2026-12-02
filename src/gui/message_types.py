@@ -68,6 +68,11 @@ class StartDecompressionRequest(GuiRequest):
 
 
 @dataclass
+class StartCompactOSUndoRequest(GuiRequest):
+    type: str = field(init=False, default="StartCompactOSUndo")
+
+
+@dataclass
 class SaveConfigRequest(GuiRequest):
     type: str = field(init=False, default="SaveConfig")
     decimal: bool = False
@@ -116,6 +121,7 @@ class ConfigResponse(GuiResponse):
     hdd_mode: bool = False
     lzx_warning: str = ""
     lzx_benchmark_failed: bool = False
+    administrator: bool = False
 
 
 @dataclass
@@ -157,6 +163,7 @@ class CompactOSIndicatorResponse(GuiResponse):
     text: str = ""
     done: bool = False
     saved_bytes: int = 0
+    decompress: bool = False
 
 
 @dataclass

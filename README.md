@@ -119,7 +119,7 @@ There are two other tools do roughly the same thing with `compact.exe`:
 ## Requirements
 
 - **Windows 10/11**
-- **Optional:** Administrator privileges are optional for normal compression runs. They are **required** for compressing Windows system binaries using CompactOS (`compact.exe /compactos:always`) in 1-click mode.
+- **Optional:** Administrator privileges are optional for normal compression runs. They are **required** for compressing Windows system binaries using CompactOS (`compact.exe /compactos:always`) in 1-click mode, and for undoing it with `--compactos-never`.
 
 ---
 
@@ -266,8 +266,8 @@ This mode will automatically compress the following directories:
 
 Expect **at least 15 GB** to be saved on stock Windows installations.
 
-- If launched **without** Administrator privileges, 1-click mode still performs regular compression on accessible files and directories, while CompactOS is skipped automatically.
-- If launched **with** Administrator privileges, 1-click mode asks whether to start CompactOS before scanning begins. If you accept, CompactOS starts immediately while the directory scan/analysis runs. In **CLI** 1-click mode this opens a separate PowerShell window; in **GUI** quick compression it runs hidden with a live status indicator in the app.
+- If launched **without** Administrator privileges, 1-click mode still performs regular compression on accessible files and directories, while CompactOS is skipped automatically. The GUI keeps the Windows binaries checkbox in place, greyed out, and explains that the program needs Administrator privileges.
+- If launched **with** Administrator privileges, 1-click mode asks whether to start CompactOS before scanning begins. If you accept, CompactOS starts immediately while the directory scan/analysis runs. In **CLI** 1-click mode this opens a separate PowerShell window. In **GUI** quick compression it runs hidden with a live status indicator in the app. When it finishes, the status says how much space it saved, for example `Saved 20.51 GB`.
 
 #### Normal Mode
 
@@ -285,6 +285,12 @@ Undo NTFS compression on a folder. Already-compressed files are expanded. The fo
 
 ```powershell
 .\trash-compactor.exe --decompress C:\path\to\folder
+```
+
+To undo the CompactOS compression of Windows system binaries, use `--compactos-never`. It requires Administrator privileges and takes no folder:
+
+```powershell
+.\trash-compactor.exe --compactos-never
 ```
 
 #### Dry-run Mode (`-d`)
@@ -313,6 +319,8 @@ HDDs read data sequentially and can't handle the random I/O that parallel querie
 | `-m` / `--min-savings <percent>` | Set the minimum estimated savings (0-90, default 15%). Directories predicted to save less space are skipped automatically. |
 | `--exclude PATH` | Skip a directory (repeatable). Combined with the persisted Settings list and `TRASH_COMPACTOR_EXCLUDE` (`;`-separated). |
 | `--decompress` | Decompress files in the target directory. The folder is added to Excluded folders. |
+| `--compactos-always` | In 1-click mode, also compress Windows system binaries with CompactOS. Requires Administrator privileges. |
+| `--compactos-never` | Undo CompactOS compression. Requires Administrator privileges. Takes no directory. |
 | `-y` / `--yes` / `--no-prompt` | Proceed with compression after a dry-run analysis without prompting. |
 
 ### Exit Codes

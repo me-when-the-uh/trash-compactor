@@ -195,6 +195,20 @@ def _start_decompression(backend: "GuiBackend", request: GuiRequest) -> GuiRespo
     return _launch(backend, lambda: backend._run_decompression(add_exclusion=add_exclusion))
 
 
+def _start_compactos_undo(backend: "GuiBackend", _request: GuiRequest) -> GuiResponse:
+    busy = _refuse_if_busy(backend)
+    if busy is not None:
+        return busy
+    if not is_admin():
+        return WarningResponse(
+            _("Warning"),
+            _("Re-run this application with administrator privileges to use this feature"),
+        )
+    backend._clear_quick_analysis_results()
+    backend._clear_analysis_state()
+    return _launch(backend, backend._run_compactos_undo)
+
+
 def _pause(backend: "GuiBackend", _request: GuiRequest) -> GuiResponse:
     backend.pause_event.set()
     return StateResponse("Paused")
@@ -246,6 +260,7 @@ _DISPATCH: dict[str, Callable[["GuiBackend", GuiRequest], GuiResponse]] = {
     "GetQuickCompressionTargets": _quick_targets,
     "StartQuickCompression": _start_quick_compression,
     "StartDecompression": _start_decompression,
+    "StartCompactOSUndo": _start_compactos_undo,
     "PauseCompression": _pause,
     "ResumeCompression": _resume,
     "StopCompression": _stop,

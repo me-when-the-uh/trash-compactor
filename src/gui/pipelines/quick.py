@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any
 from ...exceptions import WorkerStopped
 from ...file_utils import is_admin
 from ...i18n import _
+from ...one_click import discard_compactos_log as _discard_compactos_log
 from ...one_click import resolve_targets, run_compactos_hidden
 from ...stats import CompressionStats, accumulate_stats
 from ..message_types import CompactOSIndicatorResponse, FolderSummaryResponse, WarningResponse
@@ -31,11 +32,14 @@ def run_quick_compression_pipeline(backend: "GuiBackend", compactos: bool = Fals
         def _run_compactos():
             def _progress(s, p=None):
                 backend._send(CompactOSIndicatorResponse(show=True, text=s))
-            success, output, parsed = run_compactos_hidden(
-                progress_callback=_progress,
-                line_callback=_progress,
-                stop_check=backend.stop_event.is_set,
-            )
+            try:
+                success, output, parsed = run_compactos_hidden(
+                    progress_callback=_progress,
+                    line_callback=_progress,
+                    stop_check=backend.stop_event.is_set,
+                )
+            finally:
+                _discard_compactos_log()
             saved = int(parsed.get("saved_bytes") or 0) if isinstance(parsed, dict) else 0
             if backend.stop_event.is_set():
                 msg = _("CompactOS compression stopped.")

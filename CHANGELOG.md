@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Added
+- `--compactos-never` and an Undo CompactOS button in the Decompress tab
+- CompactOS reports the space it saved, for example `Saved 20.51 GB`
+
+### Changed
+- The Windows binaries section stays visible when the program is not elevated, greyed out with a note explaining that it needs Administrator privileges
+
 ## [v0.8.2] - 2026-10-18
 
 ### Fixed

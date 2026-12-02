@@ -123,8 +123,16 @@
 		},
 
 		start_quick_compression: function() {
-			var compactos = $("#Quick_CompactOS").is(":checked");
+			var compactos = $("#Quick_CompactOS").is(":checked") && !$("#Quick_CompactOS").prop("disabled");
+			last_compactos_saved = 0;
 			pywebview.api.start_quick_compression(compactos).then(_dispatch_if_message);
+		},
+
+		undo_compactos: function() {
+			if (Gui.is_busy()) {
+				return;
+			}
+			pywebview.api.undo_compactos().then(_dispatch_if_message);
 		},
 
 		show_decompression: function() {
@@ -245,7 +253,7 @@ var Response = (function() {
 					break;
 
 				case "CompactOSIndicator":
-						Gui.set_compactos_indicator(!!msg.show, msg.text, !!msg.done, msg.saved_bytes || 0);
+						Gui.set_compactos_indicator(!!msg.show, msg.text, !!msg.done, msg.saved_bytes || 0, !!msg.decompress);
 					break;
 
 				case "Warning":
@@ -287,6 +295,8 @@ var Gui = (function() {
 	var total_analysis_timing = null;
 	var last_lz4_certain_files = 0;
 	var lzx_benchmark_failed = false;
+	var administrator = false;
+	var last_compactos_saved = 0;
 
 	function _upsert_directory_summary(payload) {
 		var i;
@@ -474,6 +484,7 @@ var Gui = (function() {
 			Gui.set_checkbox("No_LZX", msg.no_lzx);
 			$("#No_LZX_Help").text(msg.lzx_warning || default_lzx_help).toggleClass("warning", !!msg.lzx_warning);
 			lzx_benchmark_failed = !!msg.lzx_benchmark_failed;
+			administrator = !!msg.administrator;
 			Gui.set_checkbox("Force_LZX", msg.force_lzx);
 			Gui.set_checkbox("Single_Worker", msg.single_worker);
 			last_saved_config = Gui.get_config_payload();
@@ -508,12 +519,15 @@ var Gui = (function() {
 			));
 			$("#Decompress_Add_Exclusion_Label").text(I18n.t("Exclude this folder from being compressed in the future"));
 			$("#Decompress_Add_Exclusion_Help").text(I18n.t("The folder is added to Excluded folders."));
+			$("#Decompress_CompactOS_Label").text(I18n.t("Windows binaries (CompactOS)"));
+			$("#Button_CompactOS_Undo").text(I18n.t("Undo CompactOS"));
+			$("#Decompress_CompactOS_Help").text(I18n.t("Re-expands the Windows system binaries that CompactOS compressed."));
 			$("#Button_Decompress_Start").text(I18n.t("Choose a folder"));
 			$("#Button_Decompress_Cancel").text(I18n.t("Cancel"));
 			$("#Button_Quick_Start").text(I18n.t("Start quick analysis"));
 			$("#Button_Quick_Cancel").text(I18n.t("Cancel"));
 			$("#Quick_CompactOS_Label").text(I18n.t("Compress Windows binaries (CompactOS)"));
-			$("#Quick_CompactOS_Help").text(I18n.t("Requires administrator privileges. This will compress Windows system binaries to save additional space."));
+			$("#Quick_CompactOS_Help").text(I18n.t("This will compress Windows system binaries to save additional space."));
 			$("#Button_Pause").text("⏸️ " + I18n.t("Pause"));
 			$("#Button_Resume").text("▶️ " + I18n.t("Resume"));
 			$("#Button_Stop").text("⏹️ " + I18n.t("Stop"));
@@ -754,6 +768,13 @@ var Gui = (function() {
 		show_decompress_mode: function() {
 			Gui.hide_quick_mode();
 			$("#Decompress_Add_Exclusion").prop("checked", true);
+			Gui.apply_compactos_availability({
+				available: administrator,
+				container: "#Decompress_CompactOS_Container",
+				control: "#Button_CompactOS_Undo",
+				help: "#Decompress_CompactOS_Help",
+				help_text: "Re-expands the Windows system binaries that CompactOS compressed."
+			});
 			$("#Decompress_Mode").show();
 		},
 
@@ -781,17 +802,43 @@ var Gui = (function() {
 
 			if (allow_compactos) {
 				note += " " + I18n.t("Administrator privileges are available, but they are not necessary for analysing folders.");
-				$("#Quick_CompactOS_Container").show();
-				$("#Quick_CompactOS").prop("checked", false);
-			} else {
-				$("#Quick_CompactOS_Container").hide();
-				$("#Quick_CompactOS").prop("checked", false);
 			}
+
+			Gui.apply_compactos_availability({
+				available: allow_compactos,
+				container: "#Quick_CompactOS_Container",
+				control: "#Quick_CompactOS",
+				help: "#Quick_CompactOS_Help",
+				help_text: "This will compress Windows system binaries to save additional space.",
+				show_saved: true
+			});
 
 			message.text(note);
 
 			Gui.hide_decompress_mode();
 			$("#Quick_Mode").show();
+		},
+
+		apply_compactos_availability: function(options) {
+			var container = $(options.container);
+			var control = $(options.control);
+			var help = $(options.help);
+			var available = !!options.available;
+
+			container.show().toggleClass("unavailable", !available);
+			control.prop("disabled", !available);
+			if (control.is("input")) {
+				control.prop("checked", false);
+			}
+			if (available) {
+				var helpText = I18n.t(options.help_text);
+				if (options.show_saved && last_compactos_saved > 0) {
+					helpText += " " + Gui._saved_note(last_compactos_saved);
+				}
+				help.text(helpText).removeClass("warning");
+			} else {
+				help.text(I18n.t("Re-run this application with administrator privileges to use this feature")).addClass("warning");
+			}
 		},
 
 		hide_quick_mode: function() {
@@ -1144,8 +1191,8 @@ var Gui = (function() {
 			alert(title + "\n\n" + message);
 		},
 
-		set_compactos_indicator: function(active, text, done, savedBytes) {
-			compactos_active = active;
+		set_compactos_indicator: function(active, text, done, savedBytes, decompress) {
+			compactos_active = active && !done;
 			var indicator = $("#CompactOS_Indicator");
 			var indicatorText = $("#CompactOS_Indicator_Text");
 			var icon = indicator.find(".compactos-icon");
@@ -1155,8 +1202,9 @@ var Gui = (function() {
 				if (done) {
 					indicator.addClass("done");
 					var base = text || I18n.t("Done compressing Windows binaries.");
-					if (savedBytes > 0) {
-						base += " Saved " + Util.bytes_to_human(savedBytes);
+					if (savedBytes > 0 && !decompress) {
+						base += " " + Gui._saved_note(savedBytes);
+						last_compactos_saved = savedBytes;
 					}
 					indicatorText.text(base);
 					icon.text("✓");
@@ -1175,6 +1223,10 @@ var Gui = (function() {
 			}
 		},
 
+		_saved_note: function(savedBytes) {
+			return I18n.t("Saved {size}").replace("{size}", Util.bytes_to_human(savedBytes));
+		},
+
 		_reserve_compactos_size: function($ind, $txt, $icon) {
 			if ($ind.data("sized")) return;
 			var probe = $ind.clone().css({
@@ -1187,7 +1239,7 @@ var Gui = (function() {
 			[
 				{t: I18n.t("Compressing Windows binaries..."), d: false},
 				{t: I18n.t("Done compressing Windows binaries."), d: true},
-				{t: I18n.t("Done compressing Windows binaries.") + " Saved 12.3 GiB.", d: true}
+				{t: I18n.t("Done compressing Windows binaries.") + " " + I18n.t("Saved {size}").replace("{size}", Util.bytes_to_human(20.51 * 1024 * 1024 * 1024)), d: true}
 			].forEach(function(c) {
 				probe.toggleClass("done", c.d);
 				pTxt.text(c.t);

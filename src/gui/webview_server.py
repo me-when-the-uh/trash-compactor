@@ -22,7 +22,7 @@ from .message_types import (
     PauseCompressionRequest, ResumeCompressionRequest, StopCompressionRequest,
     AnalyseFolderRequest, SaveConfigRequest, ResetConfigRequest,
     GetQuickCompressionTargetsRequest, StartQuickCompressionRequest,
-    StartDecompressionRequest,
+    StartDecompressionRequest, StartCompactOSUndoRequest,
     GetExclusionsRequest, AddExclusionRequest, RemoveExclusionRequest,
 )
 from ..i18n import _, get_current_locale, get_translations
@@ -92,6 +92,10 @@ class GuiApi:
     def start_decompression(self, path: str = "", add_exclusion: bool = True) -> Dict[str, Any]:
         folder = path or self.current_folder
         req = StartDecompressionRequest(path=folder, add_exclusion=add_exclusion)
+        return self.backend_handler(req)
+
+    def undo_compactos(self) -> Dict[str, Any]:
+        req = StartCompactOSUndoRequest()
         return self.backend_handler(req)
 
     def choose_decompress_folder(self, add_exclusion: bool = True) -> Dict[str, Any]:

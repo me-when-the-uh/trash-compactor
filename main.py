@@ -80,6 +80,7 @@ def build_parser() -> argparse.ArgumentParser:
           trash-compactor.exe                         Launch interactive configuration
           trash-compactor.exe C:\\Games               Compress immediately using defaults
           trash-compactor.exe --decompress C:\\Games  Decompress files in that folder
+          trash-compactor.exe --compactos-never       Undo CompactOS (Administrator)
 
         Verbosity levels:
           -v    Summarise cache exclusions and entropy sampling
@@ -192,6 +193,14 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--compactos-never",
+        action="store_true",
+        help=_(
+            "Undo CompactOS compression with 'compact.exe /compactos:never'. "
+            "Requires Administrator privileges."
+        ),
+    )
+    parser.add_argument(
         "--debug-scan-all",
         action="store_true",
         help=argparse.SUPPRESS,
@@ -270,7 +279,12 @@ def _prepare_arguments(argv: Sequence[str]) -> tuple[argparse.Namespace, bool]:
 
     from src import benchmark
     benchmark_ok: Optional[bool] = None
-    if not interactive_launch and not args.no_lzx and not getattr(args, "decompress", False):
+    if (
+        not interactive_launch
+        and not args.no_lzx
+        and not getattr(args, "decompress", False)
+        and not getattr(args, "compactos_never", False)
+    ):
         benchmark_ok = benchmark.run_benchmark()
         if not benchmark_ok and not args.force_lzx:
             args.no_lzx = True
@@ -294,6 +308,19 @@ def _validate_modes(args: argparse.Namespace) -> bool:
     if args.no_lzx and args.force_lzx:
         cprint(Fore.RED, _("Error: Cannot disable and force LZX compression at the same time."))
         return False
+    if getattr(args, "compactos_never", False):
+        if getattr(args, "compactos_always", False):
+            cprint(Fore.RED, _("Error: Cannot use --compactos-always and --compactos-never at the same time."))
+            return False
+        if getattr(args, "decompress", False) or args.dry_run or getattr(args, "one_click", False):
+            cprint(
+                Fore.RED,
+                _("Error: --compactos-never cannot be combined with --dry-run, --one-click, or --decompress."),
+            )
+            return False
+        if args.directory:
+            cprint(Fore.RED, _("Error: --compactos-never does not take a target directory."))
+            return False
     if getattr(args, "decompress", False):
         if args.dry_run or getattr(args, "one_click", False):
             cprint(Fore.RED, _("Error: --decompress cannot be combined with --dry-run or --one-click."))
@@ -499,7 +526,11 @@ def main() -> int:
 
     exit_code = 0
     try:
-        if getattr(args, 'one_click', False) and not args.directory:
+        if getattr(args, "compactos_never", False):
+            if isinstance(cli_log, CliLog):
+                cli_log.mode("compactos-undo", "")
+            exit_code = _run_cli_compactos_never()
+        elif getattr(args, 'one_click', False) and not args.directory:
             _apply_lzx_choice(args)
 
             from src.one_click import run_one_click_mode
@@ -507,7 +538,7 @@ def main() -> int:
             one_click_targets, one_click_exit = run_one_click_mode(
                 verbosity=args.verbose,
                 min_savings=args.min_savings,
-                compactos_requested=is_admin() and getattr(args, "compactos_always", False),
+                compactos_requested=getattr(args, "compactos_always", False),
                 yes=getattr(args, "yes", False),
             )
 
@@ -523,36 +554,37 @@ def main() -> int:
             exit_code = one_click_exit
             return exit_code
 
-        directory = _configure_runtime(args, interactive_launch)
-        if directory is None:
-            exit_code = 1
-            return exit_code
-
-        if getattr(args, "decompress", False):
-            mode_name = "decompress"
-        elif getattr(args, "dry_run", False):
-            mode_name = "dry-run"
         else:
-            mode_name = "compress"
-        _emit_cli_log_mode_and_settings(
-            cli_log,
-            mode_name=mode_name,
-            target=directory,
-            args=args,
-        )
+            directory = _configure_runtime(args, interactive_launch)
+            if directory is None:
+                exit_code = 1
+                return exit_code
 
-        if getattr(args, "decompress", False):
-            exit_code = _run_cli_decompress(
-                args=args, directory=directory, cli_log=cli_log
+            if getattr(args, "decompress", False):
+                mode_name = "decompress"
+            elif getattr(args, "dry_run", False):
+                mode_name = "dry-run"
+            else:
+                mode_name = "compress"
+            _emit_cli_log_mode_and_settings(
+                cli_log,
+                mode_name=mode_name,
+                target=directory,
+                args=args,
             )
-        elif getattr(args, "dry_run", False):
-            exit_code = _run_cli_dry_run(
-                args=args, directory=directory, cli_log=cli_log
-            )
-        else:
-            exit_code = _run_cli_compress(
-                args=args, directory=directory, cli_log=cli_log
-            )
+
+            if getattr(args, "decompress", False):
+                exit_code = _run_cli_decompress(
+                    args=args, directory=directory, cli_log=cli_log
+                )
+            elif getattr(args, "dry_run", False):
+                exit_code = _run_cli_dry_run(
+                    args=args, directory=directory, cli_log=cli_log
+                )
+            else:
+                exit_code = _run_cli_compress(
+                    args=args, directory=directory, cli_log=cli_log
+                )
     except KeyboardInterrupt:
         from src.file_utils import terminate_tracked_processes
 
@@ -668,6 +700,23 @@ def _status_exit(stats) -> int:
     if getattr(stats, "error_count", 0) or getattr(stats, "errors", None):
         return 1
     return 0
+
+
+def _run_cli_compactos_never() -> int:
+    """Undo CompactOS from the CLI. Exit 1 without Administrator privileges."""
+    from src.one_click import print_compactos_result, run_compactos_hidden
+
+    if not is_admin():
+        cprint(
+            Fore.RED,
+            _("Re-run this application with administrator privileges to use this feature"),
+        )
+        return 1
+
+    print(_("Undoing CompactOS compression..."))
+    success, output, parsed = run_compactos_hidden(decompress=True)
+    print_compactos_result(success, output, parsed, decompress=True)
+    return 0 if success else 1
 
 
 def _run_cli_decompress(args, directory, cli_log) -> int:

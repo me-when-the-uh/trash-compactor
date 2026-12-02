@@ -6,6 +6,7 @@ from typing import Any, Callable, Optional
 
 from ..config import DEFAULT_MIN_SAVINGS_PERCENT
 from ..exceptions import WorkerStopped
+from ..file_utils import is_admin
 from ..i18n import _
 from ..stats import CompressionStats
 from .handlers import dispatch_request
@@ -19,6 +20,7 @@ from .message_types import (
     WarningResponse,
 )
 from .pipelines.analysis import run_analysis_pipeline
+from .pipelines.compactos import run_compactos_undo_pipeline
 from .pipelines.compression import run_compression_pipeline
 from .pipelines.decompression import run_decompression_pipeline
 from .pipelines.quick import run_quick_compression_pipeline
@@ -66,6 +68,7 @@ class GuiBackend:
             hdd_mode=self.hdd_mode,
             lzx_warning=self.lzx_warning,
             lzx_benchmark_failed=self.benchmark_ok is False,
+            administrator=is_admin(),
         )
 
     def _lzx_effective(self) -> bool:
@@ -137,7 +140,8 @@ class GuiBackend:
 
         try:
             before = self.hdd_mode
-            _apply_drive_recommendation(self, self.current_folder)
+            if self.current_folder:
+                _apply_drive_recommendation(self, self.current_folder)
             if self.hdd_mode != before:
                 self._send(self._current_config_response())
             action()
@@ -250,6 +254,9 @@ class GuiBackend:
             "Decompression",
             lambda: run_decompression_pipeline(self, add_exclusion=add_exclusion),
         )
+
+    def _run_compactos_undo(self):
+        self._run_pipeline("CompactOS undo", lambda: run_compactos_undo_pipeline(self))
 
     def _discard_quick_pipeline_state(self) -> None:
         self._clear_quick_analysis_results()

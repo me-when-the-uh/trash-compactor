@@ -84,6 +84,13 @@
             <button id="Button_Decompress_Start" class="analyse" onclick="Action.start_decompression()">Choose a folder</button>
             <button id="Button_Decompress_Cancel" class="cancel" onclick="Gui.hide_decompress_mode()">Cancel</button>
           </div>
+          <div class="setting-item" id="Decompress_CompactOS_Container">
+            <div class="setting-row">
+              <span class="setting-label" id="Decompress_CompactOS_Label">Windows binaries (CompactOS)</span>
+              <button id="Button_CompactOS_Undo" class="cancel" type="button" onclick="Action.undo_compactos()">Undo CompactOS</button>
+            </div>
+            <div id="Decompress_CompactOS_Help" class="setting-help">Re-expands the Windows system binaries that CompactOS compressed.</div>
+          </div>
         </div>
       </section>
 
