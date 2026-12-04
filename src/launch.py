@@ -141,7 +141,7 @@ def confirm_hdd_usage(directory: str, force_serial: bool, *, yes: bool = False) 
     if details.rotational is not True:
         if details.rotational is None:
             logging.debug(
-                _("Drive %s did not report seek penalty and is treated as non-HDD. Flash controllers such as eMMC and SD readers may often omit this flag. method=%s media=%s"),
+                _("Drive %s did not report a seek penalty and is treated as an SSD. Flash controllers such as eMMC and SD card readers often leave this flag unset. method=%s media=%s"),
                 target_label,
                 getattr(details, 'detection_method', ''),
                 getattr(details, 'media_type', None),

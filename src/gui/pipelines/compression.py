@@ -92,7 +92,7 @@ def run_compression_pipeline(backend: "GuiBackend") -> None:
         return
 
     if not hasattr(backend, 'last_analysis_plan') or backend.last_analysis_plan is None:
-        backend._send(WarningResponse("Warning", "Please analyze the folder before compressing."))
+        backend._send(WarningResponse(_("Warning"), _("Please analyze the folder before compressing.")))
         return
 
     plan = _plan_for_current_lzx(backend.last_analysis_plan)

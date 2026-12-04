@@ -69,7 +69,7 @@ def build_parser() -> argparse.ArgumentParser:
     description = dedent(
         _("""
         Trash-Compactor applies Windows NTFS compression with guardrails that avoid
-        low-yield cache folders. Run without arguments to launch the interactive 
+        low-yield folders. Run without arguments to launch the interactive 
         window, or supply flags if you want to automate your run.
         """)
     ).strip()

@@ -551,8 +551,8 @@ var Gui = (function() {
 			$("#Settings .setting-item").eq(0).find(".setting-help").text(I18n.t("Only files that can save at least this much space will be compressed. Higher values are more selective and faster; lower values squeeze out more space."));
 			$("label[for='No_LZX'] .setting-label").text(I18n.t("Disable LZX compression"));
 			$("label[for='Force_LZX'] .setting-label").text(I18n.t("Force LZX compression"));
-			$("#Force_LZX_Help").text(I18n.t("Runs LZX compression even when the startup benchmark says this system is too slow for it. Leave it off to accept the benchmark."));
-			default_lzx_help = I18n.t("Skips the strongest compression method, which can speed things up on systems where LZX would be too slow. Leave it enabled if you want the best balance of speed and savings.");
+			$("#Force_LZX_Help").text(I18n.t("Runs LZX compression even when the startup benchmark says this system is too slow for it."));
+			default_lzx_help = I18n.t("Skips the strongest compression method, which can speed things up on systems where LZX would be too slow. Leave it off for the best savings.");
 			$("#No_LZX_Help").text(default_lzx_help).removeClass("warning");
 			$("label[for='Single_Worker'] .setting-label").text(I18n.t("Slow HDD mode"));
 			$("label[for='Single_Worker'] + .setting-help").text(I18n.t("Limits the app to one worker at a time for older hard drives and noisy storage setups. On SSDs and modern drives, leaving it off usually gives better throughput."));

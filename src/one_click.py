@@ -379,10 +379,7 @@ def run_one_click_mode(
     target_paths = [str(p) for p in targets.directories]
     non_interactive = not _interactive_console()
     if non_interactive:
-        logging.info(
-            "Non-interactive console detected. Running 1-click unattended. "
-            "Pass --no to abort."
-        )
+        logging.info("Non-interactive console detected. Running 1-click unattended.")
 
     _clear_screen()
     print(Fore.CYAN + Style.BRIGHT + _("1-click mode (unattended)") + Style.RESET_ALL)
@@ -405,7 +402,7 @@ def run_one_click_mode(
         )
     elif compactos_requested and not non_interactive:
         should_compress_windows = _prompt_yes_no(
-            _("Compress Windows binaries now for extra memory savings?"),
+            _("Compress Windows binaries to regain extra disk space?"),
             default=False,
         )
         if should_compress_windows:
