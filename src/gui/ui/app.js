@@ -76,7 +76,6 @@
 
 	Util.bytes_to_human = Util.bytes_to_human_bin;
 
-	// Actions call back into Python
 	var Action = (function() {
 		"use strict";
 
@@ -124,8 +123,16 @@
 		},
 
 		start_quick_compression: function() {
-			var compactos = $("#Quick_CompactOS").is(":checked");
+			var compactos = $("#Quick_CompactOS").is(":checked") && !$("#Quick_CompactOS").prop("disabled");
+			last_compactos_saved = 0;
 			pywebview.api.start_quick_compression(compactos).then(_dispatch_if_message);
+		},
+
+		undo_compactos: function() {
+			if (Gui.is_busy()) {
+				return;
+			}
+			pywebview.api.undo_compactos().then(_dispatch_if_message);
 		},
 
 		show_decompression: function() {
@@ -192,7 +199,6 @@ function _dispatch_if_message(res) {
 	}
 }
 
-// Responses come from Python
 var Response = (function() {
 	"use strict";
 
@@ -247,7 +253,7 @@ var Response = (function() {
 					break;
 
 				case "CompactOSIndicator":
-						Gui.set_compactos_indicator(!!msg.show, msg.text, !!msg.done, msg.saved_bytes || 0);
+						Gui.set_compactos_indicator(!!msg.show, msg.text, !!msg.done, msg.saved_bytes || 0, !!msg.decompress);
 					break;
 
 				case "Warning":
@@ -266,7 +272,6 @@ var Response = (function() {
 	};
 })();
 
-// Anything poking the GUI lives here
 var Gui = (function() {
 	"use strict";
 
@@ -289,6 +294,9 @@ var Gui = (function() {
 	var decompress_active = false;
 	var total_analysis_timing = null;
 	var last_lz4_certain_files = 0;
+	var lzx_benchmark_failed = false;
+	var administrator = false;
+	var last_compactos_saved = 0;
 
 	function _upsert_directory_summary(payload) {
 		var i;
@@ -312,11 +320,30 @@ var Gui = (function() {
 		};
 	}
 
+	function _lzx_enabled() {
+		if ($("#No_LZX").is(":checked")) {
+			return false;
+		}
+		return $("#Force_LZX").is(":checked") || !lzx_benchmark_failed;
+	}
+
+	function _summary_override(data) {
+		var table = data ? data.projections : null;
+		if (!table) {
+			return null;
+		}
+		return table[_lzx_enabled() ? "lzx" : "xpress"] || null;
+	}
+
 	function _summary_metrics(data) {
 		var isAnalysis = data.is_analysis !== undefined ? data.is_analysis : (data.compressible.count > 0 && data.compressed.count === 0);
 		var logicalSize = data.logical_size || 0;
 		var projectedOnDisk = data.projected_on_disk_size != null ? data.projected_on_disk_size : (data.physical_size || 0);
 		var currentOnDisk = data.current_size_on_disk != null ? data.current_size_on_disk : logicalSize;
+		var override = isAnalysis ? _summary_override(data) : null;
+		if (override && override.projected_on_disk_size != null) {
+			projectedOnDisk = override.projected_on_disk_size;
+		}
 		var savedBytes = isAnalysis ? Math.max(0, currentOnDisk - projectedOnDisk) : Math.max(0, logicalSize - currentOnDisk);
 		var savedPct = logicalSize > 0 ? (savedBytes * 100.0 / logicalSize) : 0;
 		var minSavingsPct = data.min_savings_percent != null ? data.min_savings_percent : parseFloat($("#Min_Savings").val() || 15);
@@ -328,7 +355,8 @@ var Gui = (function() {
 			currentOnDisk: currentOnDisk,
 			savedPct: savedPct,
 			minSavingsPct: minSavingsPct,
-			savingsRatio: savingsRatio
+			savingsRatio: savingsRatio,
+			override: override
 		};
 	}
 
@@ -455,9 +483,13 @@ var Gui = (function() {
 			Gui.set_min_savings(msg.min_savings);
 			Gui.set_checkbox("No_LZX", msg.no_lzx);
 			$("#No_LZX_Help").text(msg.lzx_warning || default_lzx_help).toggleClass("warning", !!msg.lzx_warning);
+			lzx_benchmark_failed = !!msg.lzx_benchmark_failed;
+			administrator = !!msg.administrator;
+			Gui.set_checkbox("Force_LZX", msg.force_lzx);
 			Gui.set_checkbox("Single_Worker", msg.single_worker);
 			last_saved_config = Gui.get_config_payload();
 			ignore_config_changes = false;
+			Gui.render_summaries();
 		},
 
 		apply_boot_config: function() {
@@ -487,12 +519,15 @@ var Gui = (function() {
 			));
 			$("#Decompress_Add_Exclusion_Label").text(I18n.t("Exclude this folder from being compressed in the future"));
 			$("#Decompress_Add_Exclusion_Help").text(I18n.t("The folder is added to Excluded folders."));
+			$("#Decompress_CompactOS_Label").text(I18n.t("Windows binaries (CompactOS)"));
+			$("#Button_CompactOS_Undo").text(I18n.t("Undo CompactOS"));
+			$("#Decompress_CompactOS_Help").text(I18n.t("Re-expands the Windows system binaries that CompactOS compressed."));
 			$("#Button_Decompress_Start").text(I18n.t("Choose a folder"));
 			$("#Button_Decompress_Cancel").text(I18n.t("Cancel"));
 			$("#Button_Quick_Start").text(I18n.t("Start quick analysis"));
 			$("#Button_Quick_Cancel").text(I18n.t("Cancel"));
 			$("#Quick_CompactOS_Label").text(I18n.t("Compress Windows binaries (CompactOS)"));
-			$("#Quick_CompactOS_Help").text(I18n.t("Requires administrator privileges. This will compress Windows system binaries to save additional space."));
+			$("#Quick_CompactOS_Help").text(I18n.t("This will compress Windows system binaries to save additional space."));
 			$("#Button_Pause").text("⏸️ " + I18n.t("Pause"));
 			$("#Button_Resume").text("▶️ " + I18n.t("Resume"));
 			$("#Button_Stop").text("⏹️ " + I18n.t("Stop"));
@@ -515,7 +550,9 @@ var Gui = (function() {
 			$("label[for='Min_Savings']").text(I18n.t("Minimum savings"));
 			$("#Settings .setting-item").eq(0).find(".setting-help").text(I18n.t("Only files that can save at least this much space will be compressed. Higher values are more selective and faster; lower values squeeze out more space."));
 			$("label[for='No_LZX'] .setting-label").text(I18n.t("Disable LZX compression"));
-			default_lzx_help = I18n.t("Skips the strongest compression method, which can speed things up on systems where LZX would be too slow. Leave it enabled if you want the best balance of speed and savings.");
+			$("label[for='Force_LZX'] .setting-label").text(I18n.t("Force LZX compression"));
+			$("#Force_LZX_Help").text(I18n.t("Runs LZX compression even when the startup benchmark says this system is too slow for it."));
+			default_lzx_help = I18n.t("Skips the strongest compression method, which can speed things up on systems where LZX would be too slow. Leave it off for the best savings.");
 			$("#No_LZX_Help").text(default_lzx_help).removeClass("warning");
 			$("label[for='Single_Worker'] .setting-label").text(I18n.t("Slow HDD mode"));
 			$("label[for='Single_Worker'] + .setting-help").text(I18n.t("Limits the app to one worker at a time for older hard drives and noisy storage setups. On SSDs and modern drives, leaving it off usually gives better throughput."));
@@ -530,7 +567,7 @@ var Gui = (function() {
 			$("#About p strong").text(I18n.t("Where we're going, we don't need backups!"));
 			$("#About p:nth-of-type(2)").html(I18n.t("Report problems to:") + " <a href=\"https://github.com/me-when-the-uh/trash-compactor\">https://github.com/me-when-the-uh/trash-compactor</a>.");
 			$("#About_Description").text(I18n.t("A (hopefully) easy-to-use graphical interface for Windows NTFS compression using entropy-based heuristics."));
-			$("#About_Rarely_Change").text(I18n.t("For use with files and programs that rarely change - any file modifications will undo the compression for that file, so re-running this tool periodically is a good idea."));
+			$("#About_Rarely_Change").text(I18n.t("For use with files and programs that rarely change. Any change to a file undoes the compression for that file, and a periodic re-run keeps the folder compact."));
 			$("#About_Exclusions").text(I18n.t("If an application misbehaves after compression, add its folder under Excluded folders in Settings. Database files and DirectStorage games (dstorage.dll) are skipped automatically."));
 			$("#About p:nth-of-type(7)").text(I18n.t("Vibe-coded in Python and with Rust duct-taped to this hackjob."));
 			$("#About p:nth-of-type(8)").html(I18n.t("GUI adapted from") + " <a href=\"https://github.com/Freaky/Compactor\">Compactor</a>");
@@ -544,7 +581,10 @@ var Gui = (function() {
 				return false;
 			});
 
-			$("#Settings input, #Settings select").on("change input", function() {
+			$("#Settings input, #Settings select").on("change input", function(event) {
+				if (event.target && (event.target.id === "No_LZX" || event.target.id === "Force_LZX")) {
+					Gui.render_summaries();
+				}
 				Gui.schedule_config_save();
 			});
 
@@ -693,7 +733,7 @@ var Gui = (function() {
 				decimal: $("#SI_Units").val() == "D",
 				min_savings: parseFloat($("#Min_Savings").val()),
 				no_lzx: $("#No_LZX").is(":checked"),
-				force_lzx: !$("#No_LZX").is(":checked"),
+				force_lzx: $("#Force_LZX").is(":checked"),
 				single_worker: $("#Single_Worker").is(":checked")
 			};
 		},
@@ -728,6 +768,13 @@ var Gui = (function() {
 		show_decompress_mode: function() {
 			Gui.hide_quick_mode();
 			$("#Decompress_Add_Exclusion").prop("checked", true);
+			Gui.apply_compactos_availability({
+				available: administrator,
+				container: "#Decompress_CompactOS_Container",
+				control: "#Button_CompactOS_Undo",
+				help: "#Decompress_CompactOS_Help",
+				help_text: "Re-expands the Windows system binaries that CompactOS compressed."
+			});
 			$("#Decompress_Mode").show();
 		},
 
@@ -755,17 +802,43 @@ var Gui = (function() {
 
 			if (allow_compactos) {
 				note += " " + I18n.t("Administrator privileges are available, but they are not necessary for analysing folders.");
-				$("#Quick_CompactOS_Container").show();
-				$("#Quick_CompactOS").prop("checked", false);
-			} else {
-				$("#Quick_CompactOS_Container").hide();
-				$("#Quick_CompactOS").prop("checked", false);
 			}
+
+			Gui.apply_compactos_availability({
+				available: allow_compactos,
+				container: "#Quick_CompactOS_Container",
+				control: "#Quick_CompactOS",
+				help: "#Quick_CompactOS_Help",
+				help_text: "This will compress Windows system binaries to save additional space.",
+				show_saved: true
+			});
 
 			message.text(note);
 
 			Gui.hide_decompress_mode();
 			$("#Quick_Mode").show();
+		},
+
+		apply_compactos_availability: function(options) {
+			var container = $(options.container);
+			var control = $(options.control);
+			var help = $(options.help);
+			var available = !!options.available;
+
+			container.show().toggleClass("unavailable", !available);
+			control.prop("disabled", !available);
+			if (control.is("input")) {
+				control.prop("checked", false);
+			}
+			if (available) {
+				var helpText = I18n.t(options.help_text);
+				if (options.show_saved && last_compactos_saved > 0) {
+					helpText += " " + Gui._saved_note(last_compactos_saved);
+				}
+				help.text(helpText).removeClass("warning");
+			} else {
+				help.text(I18n.t("Re-run this application with administrator privileges to use this feature")).addClass("warning");
+			}
 		},
 
 		hide_quick_mode: function() {
@@ -1033,7 +1106,7 @@ var Gui = (function() {
 			if (data.logical_size > 0) {
 				var total = data.logical_size;
 				var compressedPhysical = data.compressed && data.compressed.physical_size ? data.compressed.physical_size : 0;
-				var compressiblePhysical = data.compressible && data.compressible.physical_size ? data.compressible.physical_size : 0;
+				var compressiblePhysical = m.override && m.override.compressible_physical_size != null ? m.override.compressible_physical_size : (data.compressible && data.compressible.physical_size ? data.compressible.physical_size : 0);
 				var skippedPhysical = data.skipped && data.skipped.physical_size ? data.skipped.physical_size : 0;
 
 				$("#Compressed_Size").text(Util.bytes_to_human(compressedPhysical));
@@ -1045,7 +1118,7 @@ var Gui = (function() {
 				document.getElementById("Breakdown_Skipped").style.width = "" + (100 * skippedPhysical / total).toFixed(2) + "%";
 			}
 
-			var potentialSavings = data.potential_savings_bytes;
+			var potentialSavings = m.override && m.override.potential_savings_bytes != null ? m.override.potential_savings_bytes : data.potential_savings_bytes;
 			if (potentialSavings === undefined || potentialSavings === null) {
 				potentialSavings = Math.max(0, (data.logical_size || 0) - (data.physical_size || 0));
 			}
@@ -1118,8 +1191,8 @@ var Gui = (function() {
 			alert(title + "\n\n" + message);
 		},
 
-		set_compactos_indicator: function(active, text, done, savedBytes) {
-			compactos_active = active;
+		set_compactos_indicator: function(active, text, done, savedBytes, decompress) {
+			compactos_active = active && !done;
 			var indicator = $("#CompactOS_Indicator");
 			var indicatorText = $("#CompactOS_Indicator_Text");
 			var icon = indicator.find(".compactos-icon");
@@ -1129,8 +1202,9 @@ var Gui = (function() {
 				if (done) {
 					indicator.addClass("done");
 					var base = text || I18n.t("Done compressing Windows binaries.");
-					if (savedBytes > 0) {
-						base += " Saved " + Util.bytes_to_human(savedBytes);
+					if (savedBytes > 0 && !decompress) {
+						base += " " + Gui._saved_note(savedBytes);
+						last_compactos_saved = savedBytes;
 					}
 					indicatorText.text(base);
 					icon.text("✓");
@@ -1149,6 +1223,10 @@ var Gui = (function() {
 			}
 		},
 
+		_saved_note: function(savedBytes) {
+			return I18n.t("Saved {size}").replace("{size}", Util.bytes_to_human(savedBytes));
+		},
+
 		_reserve_compactos_size: function($ind, $txt, $icon) {
 			if ($ind.data("sized")) return;
 			var probe = $ind.clone().css({
@@ -1161,7 +1239,7 @@ var Gui = (function() {
 			[
 				{t: I18n.t("Compressing Windows binaries..."), d: false},
 				{t: I18n.t("Done compressing Windows binaries."), d: true},
-				{t: I18n.t("Done compressing Windows binaries.") + " Saved 12.3 GiB.", d: true}
+				{t: I18n.t("Done compressing Windows binaries.") + " " + I18n.t("Saved {size}").replace("{size}", Util.bytes_to_human(20.51 * 1024 * 1024 * 1024)), d: true}
 			].forEach(function(c) {
 				probe.toggleClass("done", c.d);
 				pTxt.text(c.t);

@@ -273,12 +273,14 @@ section button.quick:hover, section button.quick:active {
 }
 
 #Quick_CompactOS_Container,
-#Decompress_Exclusion_Container {
+#Decompress_Exclusion_Container,
+#Decompress_CompactOS_Container {
   margin: 4px 0 2px;
   border-top: 0;
 }
 #Quick_CompactOS_Container .setting-item,
-#Decompress_Exclusion_Container.setting-item {
+#Decompress_Exclusion_Container.setting-item,
+#Decompress_CompactOS_Container.setting-item {
   padding: 0;
   gap: 4px;
   border-top: 0;
@@ -290,10 +292,21 @@ section button.quick:hover, section button.quick:active {
   gap: 10px;
 }
 #Quick_CompactOS_Container .setting-help,
-#Decompress_Exclusion_Container .setting-help {
+#Decompress_Exclusion_Container .setting-help,
+#Decompress_CompactOS_Container .setting-help {
   font-size: 0.75em;
   line-height: 1.2;
   margin-top: 0;
+}
+#Decompress_CompactOS_Container {
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  padding-top: 8px;
+}
+#Decompress_CompactOS_Container .setting-row {
+  min-height: 28px;
+}
+#Button_CompactOS_Undo {
+  margin: 0;
 }
 input#Quick_CompactOS,
 input#Decompress_Add_Exclusion {
@@ -303,6 +316,14 @@ input#Decompress_Add_Exclusion {
   padding: 0;
   transform: none;
   flex-shrink: 0;
+}
+
+.setting-item.unavailable {
+  opacity: 0.45;
+}
+
+.setting-item.unavailable .setting-row {
+  cursor: not-allowed;
 }
 
 section {
@@ -993,7 +1014,6 @@ li {
   display: inline-block;
 }
 
-/* legacy label reset; our settings use explicit classes */
 label {
   display: block;
   margin: 0;
